@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance Analysis System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #222536;
+    --surface3: #2a2e42;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8eaf0;
+    --text2: #8b90a8;
+    --text3: #555a72;
+    --accent: #4f7ef8;
+    --accent2: #6c3de8;
+    --green: #22c87a;
+    --amber: #f5a623;
+    --red: #f04d4d;
+    --teal: #1dbda0;
+    --font: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; }
+  body { min-height: 100vh; }
+
+  /* TOPBAR */
+  .topbar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 0 28px; height: 56px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .topbar-logo { font-size: 15px; font-weight: 700; letter-spacing: -.3px; color: var(--text); }
+  .topbar-logo span { color: var(--accent); }
+  .topbar-sub { font-size: 12px; color: var(--text3); margin-left: 4px; }
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .period-badge {
+    font-size: 11px; padding: 4px 10px; border-radius: 20px;
+    background: var(--surface3); color: var(--text2); border: 1px solid var(--border2);
+    display: none;
+  }
+
+  /* UPLOAD ZONE */
+  #uploadZone {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: calc(100vh - 56px); padding: 40px 20px;
+  }
+  .upload-hero { text-align: center; max-width: 520px; }
+  .upload-hero h1 { font-size: 28px; font-weight: 700; letter-spacing: -.5px; margin-bottom: 10px; }
+  .upload-hero p { color: var(--text2); font-size: 14px; line-height: 1.7; margin-bottom: 32px; }
+  .dropzone {
+    width: 100%; max-width: 520px; border: 2px dashed var(--border2);
+    border-radius: 16px; padding: 48px 32px; text-align: center; cursor: pointer;
+    transition: all .2s; background: var(--surface);
+    position: relative;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(79,126,248,.06); }
+  .dropzone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-icon { font-size: 40px; margin-bottom: 14px; }
+  .drop-title { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .drop-hint { font-size: 12px; color: var(--text3); }
+  .file-types { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  .file-tag {
+    font-size: 11px; padding: 3px 10px; border-radius: 6px;
+    background: var(--surface3); color: var(--text2); border: 1px solid var(--border);
+  }
+  .file-status { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 520px; }
+  .file-item {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  }
+  .file-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .file-dot.ok { background: var(--green); }
+  .file-dot.pending { background: var(--text3); }
+  .file-name { font-size: 12px; color: var(--text2); flex: 1; }
+  .file-label { font-size: 11px; color: var(--text3); }
+  .analyze-btn {
+    margin-top: 24px; padding: 13px 36px; border-radius: 10px;
+    background: var(--accent); color: #fff; font-size: 14px; font-weight: 600;
+    border: none; cursor: pointer; transition: all .15s; display: none;
+  }
+  .analyze-btn:hover { background: #3d6cf0; transform: translateY(-1px); }
+  .analyze-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+  /* DASHBOARD */
+  #dashboard { display: none; padding: 28px; max-width: 1400px; margin: 0 auto; }
+
+  /* TABS */
+  .tabs { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 0; }
+  .tab-btn {
+    padding: 9px 18px; font-size: 13px; font-weight: 500; border: none; background: none;
+    color: var(--text3); cursor: pointer; border-bottom: 2px solid transparent;
+    margin-bottom: -1px; transition: all .15s; border-radius: 6px 6px 0 0;
+  }
+  .tab-btn:hover { color: var(--text2); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* METRIC CARDS */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .metric-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .metric-card.accent { border-color: rgba(79,126,248,.3); background: rgba(79,126,248,.06); }
+  .metric-card.green { border-color: rgba(34,200,122,.25); background: rgba(34,200,122,.05); }
+  .metric-card.red { border-color: rgba(240,77,77,.25); background: rgba(240,77,77,.05); }
+  .metric-card.amber { border-color: rgba(245,166,35,.25); background: rgba(245,166,35,.05); }
+  .m-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+  .m-value { font-size: 28px; font-weight: 700; letter-spacing: -.5px; line-height: 1; }
+  .m-value.green { color: var(--green); }
+  .m-value.red { color: var(--red); }
+  .m-value.amber { color: var(--amber); }
+  .m-value.accent { color: var(--accent); }
+  .m-sub { font-size: 11px; color: var(--text3); margin-top: 6px; }
+
+  /* ── BEST EMPLOYEE CARD ── */
+  .best-card {
+    display:flex; align-items:center; gap:18px; margin-bottom:18px;
+    background:linear-gradient(135deg, rgba(34,200,122,.12), rgba(34,200,122,.04));
+    border:1px solid rgba(34,200,122,.35); border-radius:14px; padding:16px 20px;
+  }
+  .best-trophy { font-size:38px; line-height:1; flex-shrink:0; }
+  .best-main { flex:1; min-width:0; }
+  .best-label { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--green); font-weight:700; margin-bottom:4px; }
+  .best-name { font-size:20px; font-weight:700; letter-spacing:-.3px; color:var(--text); }
+  .best-name .best-dept { font-size:12px; font-weight:500; color:var(--text3); margin-left:8px; }
+  .best-stats { margin-top:7px; font-size:12px; color:var(--text2); display:flex; flex-wrap:wrap; gap:6px 14px; }
+  .best-stats b { color:var(--text); }
+  .best-clean { display:inline-block; margin-top:8px; font-size:10.5px; font-weight:700; color:#0f1117; background:#22c87a; border-radius:20px; padding:3px 10px; letter-spacing:.03em; }
+  .best-runners { display:flex; flex-direction:column; gap:6px; border-left:1px solid var(--border); padding-left:16px; }
+  .best-runners .runner { font-size:12px; color:var(--text2); white-space:nowrap; }
+  .best-runners .runner b { color:var(--text); }
+  @media (max-width:720px){ .best-runners{ display:none; } }
+
+  /* section heading inside merged tabs */
+  .section-head {
+    font-size:13px; font-weight:700; color:var(--text2); text-transform:uppercase; letter-spacing:.06em;
+    margin:6px 0 14px; padding-bottom:8px; border-bottom:1px solid var(--border);
+  }
+  .section-head:not(:first-child) { margin-top:26px; }
+
+  /* SECTION */
+  .section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text3); margin-bottom: 14px; }
+  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  }
+  .chart-card.full { grid-column: 1 / -1; }
+  .chart-card h4 { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 16px; }
+  .chart-card .sub { font-size: 11px; color: var(--text3); margin-top: 4px; font-weight: 400; }
+
+  /* TABLE */
+  .table-wrapper {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden; margin-bottom: 24px;
+  }
+  .table-header {
+    display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border);
+    gap: 10px;
+  }
+  .table-header h4 { font-size: 13px; font-weight: 600; }
+  .search-box {
+    margin-left: auto; padding: 7px 12px; border-radius: 8px;
+    background: var(--surface3); border: 1px solid var(--border2); color: var(--text);
+    font-size: 12px; width: 180px; outline: none;
+  }
+  .search-box:focus { border-color: var(--accent); }
+  .filter-select {
+    padding: 7px 10px; border-radius: 8px; background: var(--surface3);
+    border: 1px solid var(--border2); color: var(--text2); font-size: 12px; outline: none; cursor: pointer;
+  }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .data-table th {
+    padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 600; color: var(--text3);
+    text-transform: uppercase; letter-spacing: .05em; background: var(--surface2);
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  .data-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); color: var(--text2); vertical-align: middle; }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr:hover td { background: var(--surface2); }
+  .data-table td.name { color: var(--text); font-weight: 500; }
+  .badge {
+    display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .04em;
+  }
+  .badge-green { background: rgba(34,200,122,.15); color: var(--green); }
+  .badge-red { background: rgba(240,77,77,.15); color: var(--red); }
+  .badge-amber { background: rgba(245,166,35,.15); color: var(--amber); }
+  .badge-gray { background: var(--surface3); color: var(--text3); }
+  .badge-blue { background: rgba(79,126,248,.15); color: var(--accent); }
+
+  /* PROGRESS BAR */
+  .bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .bar-bg { flex: 1; height: 5px; background: var(--surface3); border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width .4s; }
+  .bar-val { font-size: 11px; color: var(--text3); min-width: 28px; text-align: right; }
+
+  /* RISK TABLE */
+  .risk-row td:first-child { border-left: 3px solid; }
+  .risk-high td:first-child { border-left-color: var(--red); }
+  .risk-med td:first-child { border-left-color: var(--amber); }
+  .risk-low td:first-child { border-left-color: var(--green); }
+
+  /* LOADING */
+  #loadingOverlay {
+    display: none; position: fixed; inset: 0; background: rgba(15,17,23,.85);
+    align-items: center; justify-content: center; z-index: 999; flex-direction: column; gap: 16px;
+  }
+  .spinner {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 3px solid var(--surface3); border-top-color: var(--accent); animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 13px; color: var(--text2); }
+
+  /* RESPONSIVE */
+  @media (max-width: 768px) {
+    .chart-grid { grid-template-columns: 1fr; }
+    #dashboard { padding: 16px; }
+  }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 4px; }
+
+  /* EXPORT */
+  .export-btn {
+    padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--border2); background: var(--surface3); color: var(--text2);
+    cursor: pointer; transition: all .15s;
+  }
+  .export-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .reset-btn {
+    padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--border2); background: transparent; color: var(--text3);
+    cursor: pointer; transition: all .15s;
+  }
+  .reset-btn:hover { color: var(--text2); }
+
+  .dept-pill {
+    display: inline-flex; gap: 6px; align-items: center;
+    font-size: 11px; padding: 3px 10px; border-radius: 20px;
+    background: var(--surface3); color: var(--text2); border: 1px solid var(--border);
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  .insight-box {
+    background: rgba(79,126,248,.07); border: 1px solid rgba(79,126,248,.2);
+    border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; font-size: 12px;
+    color: var(--text2); line-height: 1.7;
+  }
+  .insight-box strong { color: var(--text); }
+
+  .no-data { text-align: center; padding: 48px 20px; color: var(--text3); font-size: 13px; }
+
+  /* ── STATUS LEGEND ── */
+  .status-legend {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;
+    padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  }
+  .legend-item {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--text2);
+    padding: 3px 10px 3px 8px; border-radius: 20px; background: var(--surface3); border: 1px solid var(--border);
+    cursor: default; transition: all .15s;
+  }
+  .legend-item .sw { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; border:1px solid #9aa0ad; }
+  .legend-item .ct { color: var(--text); font-weight: 600; margin-left: 2px; }
+
+  /* ── STATUS SUMMARY CHIPS ── */
+  .status-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px,1fr)); gap: 10px; margin-bottom: 18px; }
+  .status-chip {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; border-left: 3px solid var(--text3); position: relative;
+  }
+  .status-chip .sc-label { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--text3); margin-bottom: 5px; display:flex; align-items:center; gap:6px;}
+  .status-chip .sc-value { font-size: 22px; font-weight: 700; line-height: 1; letter-spacing: -.4px; }
+  .status-chip .sc-sub { font-size: 10px; color: var(--text3); margin-top: 4px; }
+
+  /* ── EMP STATUS STRIP (mini stacked bar) ── */
+  .strip { display: flex; height: 16px; width: 150px; border-radius: 4px; overflow: hidden; background: var(--surface3); }
+  .strip span { height: 100%; display: block; }
+  .strip-wrap { display: flex; align-items: center; gap: 8px; }
+  .strip-pct { font-size: 10px; color: var(--text3); min-width: 34px; }
+
+  /* ── EXPANDABLE EMPLOYEE ROW ── */
+  .emp-row { cursor: pointer; }
+  .emp-row .caret { display:inline-block; transition: transform .15s; color: var(--text3); margin-right: 6px; font-size:10px; }
+  .emp-row.open .caret { transform: rotate(90deg); }
+  .emp-detail-row > td { padding: 0 !important; background: var(--surface2); }
+  .emp-detail {
+    padding: 16px 18px 18px 18px; border-bottom: 1px solid var(--border);
+  }
+  .emp-detail h5 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text3); margin-bottom: 12px; }
+  .cal-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+  .cal-day {
+    width: 38px; height: 44px; border-radius: 6px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; font-size: 10px; color: #0f1117; font-weight: 700;
+    position: relative; cursor: default;
+  }
+  .cal-day .dn { font-size: 9px; opacity: .8; font-weight: 600; }
+  .cal-day .late-dot { position: absolute; top: 3px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: #0f1117; opacity:.55; }
+  .cal-day.empty { background: var(--surface3); color: var(--text3); }
+  .cal-legend-inline { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; font-size:10px; color:var(--text3); }
+  .mini-stat { display:flex; gap:18px; flex-wrap:wrap; margin-top:14px; }
+  .mini-stat div { font-size:11px; color:var(--text2); }
+  .mini-stat b { color: var(--text); }
+  .status-tag {
+    display:inline-block; padding:2px 8px; border-radius:20px; font-size:10px; font-weight:700;
+    color:#0f1117; text-transform:uppercase; letter-spacing:.03em;
+  }
+  .th-status { cursor: help; }
+
+  /* ── EMP VIEW TOOLBAR ── */
+  .emp-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:16px; }
+  .emp-toolbar .spacer { flex:1; }
+  .view-toggle { display:inline-flex; background:var(--surface3); border:1px solid var(--border2); border-radius:8px; overflow:hidden; }
+  .view-toggle button {
+    padding:7px 14px; font-size:12px; font-weight:600; border:none; background:none;
+    color:var(--text3); cursor:pointer; transition:all .15s;
+  }
+  .view-toggle button.active { background:var(--accent); color:#fff; }
+
+  /* ── DAILY RECORD — bordered day tables (result.html style) ── */
+  .record-view { display:flex; flex-direction:column; gap:14px; }
+
+  .daytbl { border-collapse:collapse; width:100%; table-layout:fixed; background:#fff; }
+  .daytbl td { border:1px solid #000; font-size:11px; text-align:center; padding:3px 2px; color:#1a2233; word-break:normal; overflow-wrap:anywhere; vertical-align:middle; }
+  .daytbl .dt-hdr td { font-weight:bold; text-align:left; font-size:12px; background:#fff; padding:5px 8px; }
+  .daytbl .dt-days td { background:#f2f2f2; font-weight:bold; }
+  .daytbl .dt-times { font-size:10px; line-height:1.25; font-family:'JetBrains Mono',ui-monospace,monospace; }
+  .daytbl .rc-absent    { background:#d9534f; color:#fff; font-weight:bold; }
+  .daytbl .rc-service   { background:#337ab7; color:#fff; font-weight:bold; }
+  .daytbl .rc-restday   { background:#5cb85c; color:#fff; font-weight:bold; }
+  .daytbl .rc-holiday   { background:#f0ad4e; color:#000; font-weight:bold; }
+  .daytbl .rc-noout     { background:#f7e000; color:#000; font-weight:bold; }
+  .daytbl .rc-suspended { background:#a94442; color:#fff; font-weight:bold; }
+  .daytbl .rc-halfday   { background:#999999; color:#fff; }
+  .daytbl .rc-leave     { background:#d58512; color:#fff; font-weight:bold; }
+  .daytbl .dt-times.rc-halfday { color:#fff; }
+  .daytbl .dt-late { display:block; font-size:7.5px; font-weight:800; color:#b00; letter-spacing:.3px; }
+
+  .rec-empty-note { padding:10px 4px; font-size:12px; color:#8A93A6; font-style:italic; }
+
+  /* ── DAILY TIME RECORD (DTR) — result2.html style ── */
+  .dtr-view { display:flex; flex-direction:column; gap:18px; }
+  .dtr-tbl { width:100%; border-collapse:collapse; background:#fff; }
+  .dtr-tbl th, .dtr-tbl td { border:1px solid #000; font-size:11px; padding:4px; text-align:center; vertical-align:middle; color:#1a2233; }
+  .dtr-tbl th { background:#f2f2f2; font-weight:bold; }
+  .dtr-tbl td.left, .dtr-tbl th.left { text-align:left; padding-left:8px; }
+  .dtr-tbl .dtr-name { background:#f7e000; font-weight:bold; color:#000; }
+  .dtr-tbl .dtr-status { font-weight:bold; letter-spacing:.4px; }
+  .dtr-tbl .dtr-total td { font-weight:bold; background:#e6e6e6; color:#000; }
+  .dtr-tbl .dtr-holiday   { background:#f0ad4e; color:#000; }
+  .dtr-tbl .dtr-leave     { background:#d58512; color:#fff; }
+  .dtr-tbl .dtr-restday   { background:#5cb85c; color:#fff; }
+  .dtr-tbl .dtr-absent    { background:#d9534f; color:#fff; }
+  .dtr-tbl .dtr-service   { background:#337ab7; color:#fff; }
+  .dtr-tbl .dtr-suspended { background:#a94442; color:#fff; }
+  .dtr-tbl .dtr-noout     { background:#f7e000; color:#000; font-weight:bold; }
+  .dtr-tbl .dtr-halfday-cell { background:#999999; color:#fff; font-weight:bold; }
+  .dtr-settings { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-bottom:14px; padding:10px 14px; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
+  .dtr-settings label { font-size:11px; color:var(--text2); display:inline-flex; align-items:center; gap:6px; }
+  .dtr-settings input[type=time], .dtr-settings select { background:var(--surface3); border:1px solid var(--border2); color:var(--text); border-radius:6px; padding:5px 8px; font-size:12px; }
+  .dtr-note { font-size:10.5px; color:var(--text3); }
+
+
+
+  /* download button */
+  .dl-btn {
+    padding:7px 14px; border-radius:8px; font-size:12px; font-weight:600;
+    border:1px solid var(--accent); background:var(--accent); color:#fff;
+    cursor:pointer; transition:all .15s;
+  }
+  .dl-btn:hover { background:#3d6cf0; }
+  .print-only { display:none; }
+  #printHeader { color:#1A2233; }
+
+  /* ── A4 PRINT LAYOUT (daily record tables) ── */
+  @media print {
+    @page { size: A4 portrait; margin: 0.5cm; }
+    /* force-print all background colors even if "Background graphics" is off */
+    *, *::before, *::after {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      color-adjust: exact !important;
+    }
+    html, body { background:#fff !important; color:#000 !important; padding:0 !important; }
+    .topbar, .tabs, .emp-toolbar, .status-chips, .dtr-settings, #uploadZone, #loadingOverlay,
+    .export-btn, .reset-btn, .period-badge { display:none !important; }
+    #dashboard { display:block !important; padding:0 !important; max-width:none !important; margin:0 !important; }
+    .tab-panel { display:none !important; }
+    .print-only { display:block !important; }
+
+    /* default print scope = All Employees cards */
+    body:not(.printing-dtr) #tab-employees { display:block !important; }
+    body:not(.printing-dtr) #empTableView { display:none !important; }
+    body:not(.printing-dtr) #empCardView { display:block !important; }
+    /* when printing the Daily Time Record */
+    body.printing-dtr #tab-risk { display:block !important; }
+
+    #printHeader, #dtrHeader { text-align:center; margin:0 0 10px; padding-bottom:6px; border-bottom:2px solid #000; }
+    #printHeader h2, #dtrHeader h2 { font-size:17px; color:#000; font-weight:700; }
+    #printHeader .ph-sub, #dtrHeader .ph-sub { font-size:13px; color:#000; font-weight:600; margin-top:2px; }
+    #printHeader .ph-meta, #dtrHeader .ph-meta { font-size:9px; color:#444; margin-top:3px; }
+
+    /* light legend on the printout */
+    .status-legend { background:#fff !important; border:1px solid #000 !important; margin-bottom:10px !important; padding:7px 10px !important; }
+    .status-legend > span { color:#000 !important; }
+    .status-legend .legend-item { background:#fff !important; border:1px solid #999 !important; color:#000 !important; }
+
+    /* day tables: never split, fit the page width */
+    .record-view { gap:10px !important; }
+    .daytbl { page-break-inside:avoid; break-inside:avoid; margin-bottom:10px !important; }
+    .daytbl td { font-size:10px !important; padding:2px 1px !important; }
+    .daytbl .dt-hdr td { font-size:11px !important; padding:3px 6px !important; }
+    .daytbl .dt-times { font-size:9px !important; }
+    /* denser sizing when a period has many days, so words don't wrap */
+    .daytbl.dense td { font-size:7px !important; letter-spacing:-.3px; padding:2px 0 !important; }
+    .daytbl.dense .dt-times { font-size:7px !important; }
+    .daytbl.dense .dt-hdr td { font-size:10px !important; }
+
+    /* DTR tables: repeat header per page, keep rows intact, spacing between employees */
+    .dtr-tbl { margin-bottom:16px; page-break-inside:auto; }
+    .dtr-tbl thead { display:table-header-group; }
+    .dtr-tbl tr { page-break-inside:avoid; }
+    .dtr-tbl th, .dtr-tbl td { font-size:9.5px !important; padding:3px !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-logo">Attend<span>IQ</span> <span class="topbar-sub">Attendance Analysis System</span></div>
+  <div class="topbar-right">
+    <span class="period-badge" id="periodBadge"></span>
+    <button class="export-btn" id="exportBtn" style="display:none" onclick="exportCSV()">⬇ Export CSV</button>
+    <button class="reset-btn" id="resetBtn" style="display:none" onclick="resetSystem()">↩ New upload</button>
+  </div>
+</div>
+
+<!-- UPLOAD ZONE -->
+<div id="uploadZone">
+  <div class="upload-hero">
+    <h1>Upload your attendance files</h1>
+    <p>Drop your three monthly reports and the system will automatically parse, clean, and visualize all attendance data — absences, tardiness, early-outs, and department comparisons.</p>
+  </div>
+
+  <div class="dropzone" id="dropzone">
+    <input type="file" id="fileInput" multiple accept=".xls,.xlsx">
+    <div class="drop-icon">📂</div>
+    <div class="drop-title">Drop files here or click to browse</div>
+    <div class="drop-hint">Upload all three reports at once</div>
+    <div class="file-types">
+      <span class="file-tag">Employee Attendance Record</span>
+      <span class="file-tag">Attendance Report</span>
+      <span class="file-tag">Abnormal Report</span>
+    </div>
+  </div>
+
+  <div class="file-status" id="fileStatus"></div>
+  <button class="analyze-btn" id="analyzeBtn" onclick="runAnalysis()">Analyze →</button>
+</div>
+
+<!-- LOADING -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loadingText">Reading files…</div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('overview',this)">Overview</button>
+    <button class="tab-btn" onclick="switchTab('tardiness',this)">Tardiness &amp; Absences</button>
+    <button class="tab-btn" onclick="switchTab('employees',this)">All Employees</button>
+    <button class="tab-btn" onclick="switchTab('risk',this)">Daily Time Record</button>
+  </div>
+
+  <!-- OVERVIEW -->
+  <div class="tab-panel active" id="tab-overview">
+    <div class="metrics" id="overviewMetrics"></div>
+    <div id="bestEmployee"></div>
+    <div id="overviewInsight" class="insight-box"></div>
+    <div class="chart-grid">
+      <div class="chart-card"><h4>Presence distribution</h4><div style="position:relative;height:240px"><canvas id="presenceDonut" role="img" aria-label="Presence distribution donut chart"></canvas></div></div>
+      <div class="chart-card"><h4>Attendance rate by employee <span class="sub">(actual / scheduled days)</span></h4><div style="position:relative;height:240px"><canvas id="attendanceRate" role="img" aria-label="Attendance rate bar chart"></canvas></div></div>
+      <div class="chart-card full"><h4>Daily abnormal events over the period</h4><div style="position:relative;height:220px"><canvas id="dailyLine" role="img" aria-label="Daily abnormal events line chart"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- TARDINESS & ABSENCES (merged) -->
+  <div class="tab-panel" id="tab-tardiness">
+    <h3 class="section-head">Tardiness</h3>
+    <div class="metrics" id="tardinessMetrics"></div>
+    <div class="chart-grid">
+      <div class="chart-card full"><h4>Late arrivals — total minutes per employee</h4><div id="lateChartWrap" style="position:relative"><canvas id="lateBar" role="img" aria-label="Late minutes bar chart"></canvas></div></div>
+      <div class="chart-card full"><h4>Early departures — total minutes per employee</h4><div id="earlyChartWrap" style="position:relative"><canvas id="earlyBar" role="img" aria-label="Early departure minutes bar chart"></canvas></div></div>
+    </div>
+
+    <h3 class="section-head">Absences</h3>
+    <div class="metrics" id="absenceMetrics"></div>
+    <div class="chart-grid">
+      <div class="chart-card"><h4>Absence days distribution</h4><div style="position:relative;height:260px"><canvas id="absenceHist" role="img" aria-label="Absence distribution histogram"></canvas></div></div>
+      <div class="chart-card"><h4>Fully absent employees</h4><div id="absentList" style="margin-top:4px"></div></div>
+      <div class="chart-card full"><h4>Absence days per employee <span class="sub">(sorted high → low)</span></h4><div id="absBarWrap" style="position:relative"><canvas id="absBar" role="img" aria-label="Absence days per employee"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- ALL EMPLOYEES -->
+  <div class="tab-panel" id="tab-employees">
+    <div class="status-legend" id="statusLegend"></div>
+    <div class="status-chips" id="statusChips"></div>
+
+    <div class="emp-toolbar">
+      <select class="filter-select" id="empDeptFilter" onchange="renderEmployees()">
+        <option value="">All departments</option>
+      </select>
+      <select class="filter-select" id="empStatusFilter" onchange="renderEmployees()">
+        <option value="">All status</option>
+        <option value="present">Present (≥15 days)</option>
+        <option value="partial">Partial (1–14 days)</option>
+        <option value="absent">Fully absent</option>
+        <option value="late">Has tardiness</option>
+        <option value="noout">Has missing punch-out</option>
+        <option value="half">Has half days</option>
+        <option value="leave">On leave</option>
+        <option value="service">On business trip</option>
+      </select>
+      <input class="search-box" id="empSearch" placeholder="Search name…" oninput="renderEmployees()">
+      <span class="spacer"></span>
+      <button class="dl-btn" id="dlA4Btn" onclick="downloadA4()" title="Save the daily record cards as an A4 PDF">⬇ Download A4</button>
+      <div class="view-toggle" id="empViewToggle">
+        <button class="active" data-view="cards" onclick="setEmpView('cards',this)">▦ Daily cards</button>
+        <button data-view="table" onclick="setEmpView('table',this)">≣ Table</button>
+      </div>
+    </div>
+
+    <!-- PRINT-ONLY HEADER (shows on the A4 printout) -->
+    <div id="printHeader" class="print-only">
+      <h2>Employee Attendance Record</h2>
+      <div class="ph-sub" id="printSub"></div>
+      <div class="ph-meta" id="printMeta"></div>
+    </div>
+
+    <!-- CARD VIEW (daily record, from template) -->
+    <div id="empCardView" class="record-view"></div>
+
+    <!-- TABLE VIEW -->
+    <div id="empTableView" class="table-wrapper" style="display:none">
+      <div style="overflow-x:auto"><table class="data-table" id="empTable">
+        <thead><tr>
+          <th>Name</th><th>Dept</th>
+          <th title="Full days worked with both punches">Present</th>
+          <th title="Scheduled days with no attendance">Absent</th>
+          <th title="Late arrivals">Late</th>
+          <th title="Early departures">Early</th>
+          <th title="Punched in but no punch-out">No&nbsp;Out</th>
+          <th title="Only morning or only afternoon worked">Half</th>
+          <th title="Leave days">Leave</th>
+          <th title="Business-trip / service days">Svc</th>
+          <th>Composition</th>
+          <th>Status</th>
+        </tr></thead>
+        <tbody id="empTableBody"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <!-- DAILY TIME RECORD -->
+  <div class="tab-panel" id="tab-risk">
+    <div class="emp-toolbar">
+      <select class="filter-select" id="dtrDeptFilter" onchange="renderDTR()">
+        <option value="">All departments</option>
+      </select>
+      <input class="search-box" id="dtrSearch" placeholder="Search name…" oninput="renderDTR()">
+      <span class="spacer"></span>
+      <button class="dl-btn" id="dlDtrBtn" onclick="downloadDTR()" title="Save the Daily Time Records as an A4 PDF">⬇ Download A4</button>
+    </div>
+
+    <!-- PRINT-ONLY HEADER -->
+    <div id="dtrHeader" class="print-only">
+      <h2>Daily Time Record</h2>
+      <div class="ph-sub" id="dtrSub"></div>
+      <div class="ph-meta" id="dtrMeta"></div>
+    </div>
+
+    <div class="dtr-settings">
+      <label>Shift in <input type="time" id="dtrShiftIn" value="08:00" onchange="renderDTR()"></label>
+      <label>Shift out <input type="time" id="dtrShiftOut" value="17:00" onchange="renderDTR()"></label>
+      <label>Late deduction
+        <select id="dtrLateRule" onchange="renderDTR()">
+          <option value="hour">Round up to 1 hour</option>
+          <option value="half">Round up to 30 min</option>
+          <option value="exact">Exact minutes</option>
+        </select>
+      </label>
+      <span class="dtr-note">Times in/out &amp; minutes-late come from your files; shift &amp; deduction rule are adjustable here.</span>
+    </div>
+
+    <div class="status-legend" id="dtrLegend"></div>
+
+    <div id="dtrView" class="dtr-view"></div>
+  </div>
+</div>
+
+<script>
+// ─── STATE ───────────────────────────────────────────────────────
+let uploadedFiles = {};
+let analysisData = null;
+let charts = {};
+
+// ─── STATUS DEFINITIONS & COLORS ─────────────────────────────────
+const STATUS = {
+  PRESENT:    { label: 'Present',   color: '#FFFFFF' },
+  ABSENT:     { label: 'Absent',    color: '#d9534f' },
+  SERVICE:    { label: 'Service',   color: '#337ab7' },
+  RESTDAY:    { label: 'Rest Day',  color: '#5cb85c' },
+  HOLIDAY:    { label: 'Holiday',   color: '#f0ad4e' },
+  'NO OUT':   { label: 'No Out',    color: '#f7e000' },
+  SUSPENDED:  { label: 'Suspended', color: '#a94442' },
+  'HALF DAY': { label: 'Half Day',  color: '#999999' },
+  LEAVE:      { label: 'Leave',     color: '#d58512' },
+};
+// Order used for legend, chips, composition strips
+const STATUS_ORDER = ['PRESENT','ABSENT','HALF DAY','NO OUT','LEAVE','SERVICE','RESTDAY','HOLIDAY','SUSPENDED'];
+const statusColor = s => (STATUS[s] ? STATUS[s].color : '#555a72');
+const statusLabel = s => (STATUS[s] ? STATUS[s].label : s);
+
+// ─── FILE UPLOAD ──────────────────────────────────────────────────
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const fileStatus = document.getElementById('fileStatus');
+const analyzeBtn = document.getElementById('analyzeBtn');
+
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.classList.remove('drag'); handleFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+// ─── FILE TYPE DETECTION (by name keywords, flexible) ─────────────
+function detectFileType(name) {
+  const n = name.toLowerCase().replace(/[_\-\s]/g, '');
+  if (n.includes('abnormal')) return 'abnormal';
+  if (n.includes('record'))   return 'record';
+  if (n.includes('attendance') && !n.includes('record') && !n.includes('abnormal')) return 'attendance';
+  // secondary keywords as fallback
+  if (n.includes('statistic') || n.includes('report')) return 'attendance';
+  return 'unknown';
+}
+
+// ─── SNIFF WORKBOOK SHEETS to auto-identify file role ─────────────
+function sniffWorkbookType(wb) {
+  const sheets = wb.SheetNames.map(s => s.toLowerCase());
+  if (sheets.some(s => s.includes('abnormal')))             return 'abnormal';
+  if (sheets.some(s => s.includes('attendance record') || s.includes('employee attendance record'))) return 'record';
+  if (sheets.some(s => s.includes('statistic') || s.includes('shift setting'))) return 'attendance';
+  // last resort: check first sheet content for Employee Attendance Record pattern
+  try {
+    const first = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(first, { header:1, defval:null });
+    for (let i=0;i<Math.min(rows.length,10);i++){
+      const r = rows[i]||[];
+      if (r.some(v=>typeof v==='string' && v.includes('User ID'))) return 'record';
+    }
+  } catch(e){}
+  return null;
+}
+
+// ─── MANUAL REASSIGN STATE ────────────────────────────────────────
+let manualAssign = {}; // filename → chosen type
+
+function handleFiles(files) {
+  for (const f of files) {
+    const type = detectFileType(f.name);
+    if (type !== 'unknown') {
+      uploadedFiles[type] = f;
+    } else {
+      // put as unknown, let user reassign
+      if (!uploadedFiles._unknown) uploadedFiles._unknown = [];
+      // avoid duplicate
+      if (!uploadedFiles._unknown.find(u=>u.name===f.name)) uploadedFiles._unknown.push(f);
+    }
+  }
+  renderFileStatus();
+}
+
+function reassignFile(fname, newType) {
+  // move the file from wherever it is to the chosen slot
+  let found = null;
+  // search in _unknown
+  if (uploadedFiles._unknown) {
+    const idx = uploadedFiles._unknown.findIndex(f=>f.name===fname);
+    if (idx>=0){ found = uploadedFiles._unknown.splice(idx,1)[0]; }
+  }
+  // search in typed slots (in case they want to reassign)
+  ['attendance','record','abnormal'].forEach(k=>{
+    if (!found && uploadedFiles[k] && uploadedFiles[k].name===fname){
+      found = uploadedFiles[k]; delete uploadedFiles[k];
+    }
+  });
+  if (found && newType) uploadedFiles[newType] = found;
+  renderFileStatus();
+}
+
+function removeFile(slot, fname) {
+  if (slot === '_unknown') {
+    if (uploadedFiles._unknown) uploadedFiles._unknown = uploadedFiles._unknown.filter(f=>f.name!==fname);
+  } else {
+    if (uploadedFiles[slot] && uploadedFiles[slot].name === fname) delete uploadedFiles[slot];
+  }
+  renderFileStatus();
+}
+
+function renderFileStatus() {
+  const defs = [
+    { key: 'attendance', label: 'Attendance Report', icon: '📊', desc: 'Statistics table with shift & summary data' },
+    { key: 'record',     label: 'Employee Attendance Record', icon: '📋', desc: 'Day-by-day punch-in/out per employee' },
+    { key: 'abnormal',   label: 'Abnormal Report', icon: '⚠️', desc: 'Late, early-out and absence events' },
+  ];
+
+  let html = '';
+
+  // Assigned slots
+  html += defs.map(d => {
+    const f = uploadedFiles[d.key];
+    if (f) {
+      return `<div class="file-item" style="border-color:var(--green)">
+        <div class="file-dot ok"></div>
+        <div style="flex:1;min-width:0">
+          <div class="file-name" style="color:var(--text)">${f.name}</div>
+          <div class="file-label">${d.icon} ${d.label}</div>
+        </div>
+        <button onclick="removeFile('${d.key}','${f.name.replace(/'/g,"\\'")}')"
+          style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;padding:2px 6px" title="Remove">✕</button>
+      </div>`;
+    } else {
+      return `<div class="file-item" style="opacity:.55">
+        <div class="file-dot pending"></div>
+        <div style="flex:1;min-width:0">
+          <div class="file-name">Not uploaded</div>
+          <div class="file-label">${d.icon} ${d.label} <span style="color:var(--text3);font-size:10px">— optional</span></div>
+        </div>
+      </div>`;
+    }
+  }).join('');
+
+  // Unknown files — ask user to assign
+  const unknowns = uploadedFiles._unknown || [];
+  if (unknowns.length) {
+    unknowns.forEach(f => {
+      html += `<div class="file-item" style="border-color:var(--amber);flex-wrap:wrap;gap:8px">
+        <div class="file-dot" style="background:var(--amber)"></div>
+        <div style="flex:1;min-width:0">
+          <div class="file-name" style="color:var(--amber)">⚠ Unrecognized: ${f.name}</div>
+          <div class="file-label">Filename doesn't match known types — please assign below:</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;width:100%;padding-left:18px">
+          ${defs.map(d=>`<button onclick="reassignFile('${f.name.replace(/'/g,"\\'")}','${d.key}')"
+            style="padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid var(--border2);background:var(--surface3);color:var(--text2)">${d.icon} ${d.label}</button>`).join('')}
+          <button onclick="removeFile('_unknown','${f.name.replace(/'/g,"\\'")}')"
+            style="padding:4px 10px;border-radius:6px;font-size:11px;cursor:pointer;border:1px solid var(--border2);background:none;color:var(--text3)">✕ Remove</button>
+        </div>
+      </div>`;
+    });
+  }
+
+  fileStatus.innerHTML = html;
+
+  // Enable analyze if at least 1 recognized file
+  const hasAny = defs.some(d => uploadedFiles[d.key]);
+  analyzeBtn.style.display = hasAny ? 'block' : 'none';
+}
+
+// ─── PARSE HELPERS ────────────────────────────────────────────────
+function readFileAsBuffer(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = e => res(e.target.result);
+    r.onerror = rej;
+    r.readAsArrayBuffer(file);
+  });
+}
+
+function parseWorkbook(buffer) {
+  return XLSX.read(buffer, { type: 'array', cellDates: true });
+}
+
+function sheetToRows(sheet) {
+  return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+}
+
+// ─── PARSE ATTENDANCE STATISTIC TABLE ────────────────────────────
+function parseAttendanceReport(wb) {
+  const sheet = wb.Sheets['Attendance Statistic Table'];
+  if (!sheet) return [];
+  const rows = sheetToRows(sheet);
+  const employees = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r[0] || typeof r[0] !== 'number') continue;
+    const workdayStr = String(r[11] || '22/0');
+    const actualDays = parseInt((workdayStr.split('/')[1] || '0'));
+    employees.push({
+      id: r[0], name: String(r[1] || '').trim(), dept: String(r[2] || '').trim(),
+      normalHrs: parseFloat(r[3]) || 0, actualHrs: parseFloat(r[4]) || 0,
+      lateTimes: parseInt(r[5]) || 0, lateMin: parseInt(r[6]) || 0,
+      earlyTimes: parseInt(r[7]) || 0, earlyMin: parseInt(r[8]) || 0,
+      otHrs: parseFloat(r[9]) || 0,
+      workdayNormal: parseInt((workdayStr.split('/')[0] || '22')),
+      workdayActual: actualDays,
+      tripDays: parseInt(r[12]) || 0,
+      absenceDays: parseInt(r[13]) || 0,
+      leaveDays: parseInt(r[14]) || 0,
+    });
+  }
+  return employees;
+}
+
+// ─── PARSE ABNORMAL REPORT ────────────────────────────────────────
+function parseAbnormalReport(wb) {
+  const sheet = wb.Sheets['Abnormal Report'];
+  if (!sheet) return [];
+  const rows = sheetToRows(sheet);
+  const events = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r[0] || typeof r[0] !== 'number') continue;
+    let dateVal = r[3];
+    let dateStr = '';
+    if (dateVal instanceof Date) dateStr = dateVal.toISOString().slice(0, 10);
+    else if (typeof dateVal === 'string') dateStr = dateVal.slice(0, 10);
+    else if (typeof dateVal === 'number') { const d = new Date((dateVal - 25569)*86400000); dateStr = d.toISOString().slice(0,10); }
+    const lateRaw = r[8]; const earlyRaw = r[9];
+    events.push({
+      id: r[0], name: String(r[1] || '').trim(), dept: String(r[2] || '').trim(), date: dateStr,
+      lateMin: (lateRaw === 'Absence' || lateRaw == null) ? 0 : (parseFloat(lateRaw) || 0),
+      earlyMin: (earlyRaw === 'Absence' || earlyRaw == null) ? 0 : (parseFloat(earlyRaw) || 0),
+      remark: String(r[11] || '').trim(),
+      isAbsence: String(r[9] || '').includes('Absence') || String(r[11] || '').includes('Absence'),
+    });
+  }
+  return events;
+}
+
+// ─── PARSE PERIOD ─────────────────────────────────────────────────
+function parsePeriod(wb) {
+  try {
+    const sheet = wb.Sheets['Attendance Statistic Table'];
+    const rows = sheetToRows(sheet);
+    const cell = String(rows[0]?.[0] || '');
+    const match = cell.match(/(\d{2}-\d{2}-\d{4})~(\d{2}-\d{2}-\d{4})/);
+    if (match) return `${match[1]} – ${match[2]}`;
+    const m2 = cell.match(/(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})/);
+    if (m2) return `${m2[1]} – ${m2[2]}`;
+  } catch(e) {}
+  return '';
+}
+
+// Returns {year,month,day} for the first day of the period, or null
+function parsePeriodStart(wb) {
+  try {
+    for (const name of ['Attendance Statistic Table','Shift Setting Table']) {
+      const sheet = wb.Sheets[name];
+      if (!sheet) continue;
+      const rows = sheetToRows(sheet);
+      for (let i=0;i<Math.min(rows.length,4);i++){
+        const cell = String((rows[i]||[]).find(v=>typeof v==='string' && /\d{2}-\d{2}-\d{4}/.test(v)) || '');
+        const m = cell.match(/(\d{2})-(\d{2})-(\d{4})/);   // MM-DD-YYYY
+        if (m) return { month: +m[1], day: +m[2], year: +m[3] };
+        const m2 = cell.match(/(\d{4})-(\d{2})-(\d{2})/);   // YYYY-MM-DD
+        if (m2) return { year: +m2[1], month: +m2[2], day: +m2[3] };
+      }
+    }
+  } catch(e){}
+  return null;
+}
+
+// ─── PARSE SHIFT SETTING TABLE → per-id {dayNumber: shiftCode} ────
+function parseShiftTable(wb) {
+  const sheet = wb.Sheets['Shift Setting Table'];
+  if (!sheet) return {};
+  const rows = sheetToRows(sheet);
+  // find the header row that lists day numbers (1,2,3,…) after Department
+  let hdrIdx = -1, dayCols = {};
+  for (let i=0;i<rows.length;i++){
+    const r = rows[i]||[];
+    // day numbers usually start at column index 3
+    let count=0, map={};
+    for (let c=3;c<r.length;c++){ if (typeof r[c]==='number' && r[c]>=1 && r[c]<=31){ map[c]=r[c]; count++; } }
+    if (count>=5){ hdrIdx=i; dayCols=map; break; }
+  }
+  if (hdrIdx<0) return {};
+  const out = {};
+  for (let i=hdrIdx+1;i<rows.length;i++){
+    const r = rows[i]||[];
+    if (typeof r[0]!=='number') continue;
+    const codes = {};
+    for (const c in dayCols){ codes[dayCols[c]] = r[c]; }
+    out[r[0]] = codes;
+  }
+  return out;
+}
+
+// ─── PARSE EMPLOYEE ATTENDANCE RECORD → per-id {dayNumber: punchStr} ─
+function parseEmployeeRecord(wb) {
+  const sheet = wb.Sheets['Employee Attendance Record'] || wb.Sheets[wb.SheetNames[0]];
+  if (!sheet) return {};
+  const rows = sheetToRows(sheet);
+  const out = {};
+  for (let i=0;i<rows.length;i++){
+    const r = rows[i]||[];
+    const uidPos = r.findIndex(v => typeof v==='string' && v.indexOf('User ID')>=0);
+    if (uidPos<0) continue;
+    let id = r[uidPos+1];
+    id = (typeof id==='number') ? id : parseInt(id);
+    if (isNaN(id)) continue;
+    const dayRow = rows[i+1]||[];
+    const punchRow = rows[i+2]||[];
+    // map columns→dayNumber from dayRow
+    const codes = {};
+    for (let c=0;c<dayRow.length;c++){
+      const dn = dayRow[c];
+      if (typeof dn==='number' && dn>=1 && dn<=31){ codes[dn] = punchRow[c]; }
+    }
+    out[id] = codes;
+    i += 2;
+  }
+  return out;
+}
+
+// ─── CLASSIFY A SINGLE DAY ────────────────────────────────────────
+function hhmmToMin(t){
+  const m = String(t||'').trim().match(/(\d{1,2}):(\d{2})/);
+  return m ? (+m[1])*60 + (+m[2]) : null;
+}
+function classifyDay(shiftCode, punch){
+  let sc = shiftCode;
+  if (typeof sc==='string'){ const n=parseInt(sc); if(!isNaN(n)&&String(n)===sc.trim()) sc=n; }
+  // schedule-driven statuses
+  if (sc===null || sc===undefined || sc==='' ) return { status:'HOLIDAY' };
+  if (sc===25 || sc===2) return { status:'SERVICE' };
+  if (sc===26 || sc===3) return { status:'LEAVE' };
+  if (typeof sc==='string'){
+    const u=sc.toUpperCase();
+    if (u.includes('SUSP')) return { status:'SUSPENDED' };
+    if (u.includes('REST')) return { status:'RESTDAY' };
+    if (u.includes('HOL'))  return { status:'HOLIDAY' };
+    if (u.includes('LEAV')) return { status:'LEAVE' };
+  }
+  // normal scheduled work → look at the punch
+  if (punch===null || punch===undefined || String(punch).trim()===''){ return { status:'ABSENT' }; }
+  const parts = String(punch).split(/\n|\r/).map(s=>s.trim());
+  const tin = hhmmToMin(parts[0]||'');
+  const tout = hhmmToMin(parts[1]||'');
+  if (tin!==null && tout===null) return { status:'NO OUT', in:parts[0] };
+  if (tin===null && tout!==null) return { status:'NO OUT', out:parts[1] };
+  if (tin!==null && tout!==null){
+    if (tout <= 13*60+30) return { status:'HALF DAY', in:parts[0], out:parts[1] };
+    if (tin >= 13*60)     return { status:'HALF DAY', in:parts[0], out:parts[1] };
+    return { status:'PRESENT', in:parts[0], out:parts[1] };
+  }
+  return { status:'ABSENT' };
+}
+
+// ─── BUILD PER-DAY STATUS DATA + COUNTS, MERGE INTO EMPLOYEES ─────
+function attachDayStatuses(employees, shiftMap, recordMap, periodStart, lateByIdDay){
+  employees.forEach(e => {
+    const sh = shiftMap[e.id] || {};
+    const rc = recordMap[e.id] || {};
+    const dayNums = [...new Set([...Object.keys(sh), ...Object.keys(rc)].map(Number))].sort((a,b)=>a-b);
+    const counts = {}; STATUS_ORDER.forEach(s=>counts[s]=0);
+    const days = [];
+    const lateDays = lateByIdDay[e.id] || {};
+    dayNums.forEach(dn => {
+      const res = classifyDay(sh[dn], rc[dn]);
+      counts[res.status] = (counts[res.status]||0) + 1;
+      let dateLabel = 'Day '+dn, weekday = '';
+      if (periodStart){
+        const d = new Date(periodStart.year, periodStart.month-1, dn);
+        dateLabel = d.toLocaleDateString(undefined,{month:'short',day:'numeric',weekday:'short'});
+        weekday = d.toLocaleDateString(undefined,{weekday:'short'}).toUpperCase();
+      }
+      const li = lateDays[dn] || {};
+      days.push({ day:dn, status:res.status, in:res.in||'', out:res.out||'',
+        late: (li.lateMin||0) > 0, lateMin: li.lateMin||0, earlyMin: li.earlyMin||0,
+        dateLabel, weekday });
+    });
+    e.days = days;
+    e.statusCounts = counts;
+    e.hasDayData = dayNums.length>0;
+  });
+}
+
+// ─── RUN ANALYSIS (tolerant — works with any 1–3 files) ──────────
+async function runAnalysis() {
+  const overlay  = document.getElementById('loadingOverlay');
+  const loadTxt  = document.getElementById('loadingText');
+  overlay.style.display = 'flex';
+
+  const warnings = [];   // non-fatal issues collected during parse
+  let employees = [], events = [], period = '', shiftMap = {}, recordMap = {}, periodStart = null;
+
+  // ── helper: safely parse a workbook buffer, auto-sniff if wrong slot ──
+  async function safeRead(fileObj, expectedType, label) {
+    try {
+      const buf = await readFileAsBuffer(fileObj);
+      const wb  = parseWorkbook(buf);
+      // sniff actual content
+      const actual = sniffWorkbookType(wb);
+      if (actual && actual !== expectedType) {
+        warnings.push(`"${fileObj.name}" looks like a <b>${actual.toUpperCase()}</b> file but was uploaded as ${label}. It will be used as ${actual.toUpperCase()} instead.`);
+        return { wb, resolvedType: actual };
+      }
+      return { wb, resolvedType: expectedType };
+    } catch(e) {
+      warnings.push(`Could not read <b>${fileObj.name}</b>: ${e.message}. This file will be skipped.`);
+      return null;
+    }
+  }
+
+  // ── 1. Attendance Report ──
+  if (uploadedFiles.attendance) {
+    loadTxt.textContent = 'Reading Attendance Report…';
+    const res = await safeRead(uploadedFiles.attendance, 'attendance', 'Attendance Report');
+    if (res) {
+      try {
+        const parsed = parseAttendanceReport(res.wb);
+        if (parsed.length === 0 && res.resolvedType === 'attendance') {
+          warnings.push(`<b>${uploadedFiles.attendance.name}</b>: No employee rows found in "Attendance Statistic Table". Check that the sheet name is correct.`);
+        }
+        employees = parsed;
+        period       = parsePeriod(res.wb)       || period;
+        periodStart  = parsePeriodStart(res.wb)  || periodStart;
+        shiftMap     = parseShiftTable(res.wb);
+        // if it was sniffed as a different type, also try parsing it as that type
+        if (res.resolvedType === 'record') {
+          recordMap = parseEmployeeRecord(res.wb);
+          employees = []; // will be built from recordMap later
+        } else if (res.resolvedType === 'abnormal') {
+          events = parseAbnormalReport(res.wb);
+          employees = [];
+        }
+      } catch(e) {
+        warnings.push(`Error processing Attendance Report <b>${uploadedFiles.attendance.name}</b>: ${e.message}`);
+      }
+    }
+  }
+
+  // ── 2. Abnormal Report ──
+  if (uploadedFiles.abnormal) {
+    loadTxt.textContent = 'Reading Abnormal Report…';
+    const res = await safeRead(uploadedFiles.abnormal, 'abnormal', 'Abnormal Report');
+    if (res) {
+      try {
+        if (res.resolvedType === 'abnormal') {
+          const parsed = parseAbnormalReport(res.wb);
+          if (parsed.length === 0) warnings.push(`<b>${uploadedFiles.abnormal.name}</b>: No event rows found in "Abnormal Report" sheet.`);
+          events = parsed;
+        } else if (res.resolvedType === 'record') {
+          recordMap = parseEmployeeRecord(res.wb);
+          if (!periodStart) periodStart = parsePeriodStart(res.wb);
+        } else if (res.resolvedType === 'attendance') {
+          if (!employees.length) employees = parseAttendanceReport(res.wb);
+          if (!period) period = parsePeriod(res.wb);
+          if (!periodStart) periodStart = parsePeriodStart(res.wb);
+        }
+      } catch(e) {
+        warnings.push(`Error processing Abnormal Report <b>${uploadedFiles.abnormal.name}</b>: ${e.message}`);
+      }
+    }
+  }
+
+  // ── 3. Employee Attendance Record ──
+  if (uploadedFiles.record) {
+    loadTxt.textContent = 'Reading Employee Attendance Record…';
+    const res = await safeRead(uploadedFiles.record, 'record', 'Employee Attendance Record');
+    if (res) {
+      try {
+        if (res.resolvedType === 'record') {
+          const parsed = parseEmployeeRecord(res.wb);
+          if (Object.keys(parsed).length === 0) warnings.push(`<b>${uploadedFiles.record.name}</b>: No punch records found. Ensure the sheet contains "User ID" markers.`);
+          recordMap = parsed;
+          if (!periodStart) periodStart = parsePeriodStart(res.wb);
+        } else if (res.resolvedType === 'attendance') {
+          if (!employees.length) employees = parseAttendanceReport(res.wb);
+          if (!period) period = parsePeriod(res.wb);
+          if (!periodStart) periodStart = parsePeriodStart(res.wb);
+        } else if (res.resolvedType === 'abnormal') {
+          events = parseAbnormalReport(res.wb);
+        }
+      } catch(e) {
+        warnings.push(`Error processing Attendance Record <b>${uploadedFiles.record.name}</b>: ${e.message}`);
+      }
+    }
+  }
+
+  // ── If still no employees, try to build from recordMap or events ──
+  if (!employees.length && Object.keys(recordMap).length > 0) {
+    // build stub employees from record IDs
+    warnings.push('No Attendance Report found — employee list built from punch records only. Some stats (late minutes, OT) may be missing.');
+    Object.keys(recordMap).forEach(id => {
+      employees.push({ id: +id, name: 'ID ' + id, dept: '', lateMin:0, earlyMin:0, lateTimes:0, earlyTimes:0, absenceDays:0, workdayNormal:22, workdayActual:0 });
+    });
+  }
+  if (!employees.length && events.length > 0) {
+    warnings.push('No Attendance Report or Record found — employee list built from Abnormal Report events only.');
+    const map = {};
+    events.forEach(e => {
+      if (!map[e.id]) map[e.id] = { id:e.id, name:e.name, dept:e.dept, lateMin:0, earlyMin:0, lateTimes:0, earlyTimes:0, absenceDays:0, workdayNormal:22, workdayActual:0 };
+      map[e.id].lateMin  += e.lateMin;
+      map[e.id].earlyMin += e.earlyMin;
+      if (e.lateMin  > 0) map[e.id].lateTimes++;
+      if (e.earlyMin > 0) map[e.id].earlyTimes++;
+      if (e.isAbsence) map[e.id].absenceDays++;
+    });
+    employees = Object.values(map);
+  }
+
+  // ── Bail only if there is truly nothing ──
+  if (!employees.length) {
+    overlay.style.display = 'none';
+    showAnalysisError(
+      'No employee data could be extracted from the uploaded file(s).',
+      warnings
+    );
+    return;
+  }
+
+  // ── Late/early per (id, day) from events ──
+  const lateByIdDay = {};
+  if (periodStart) {
+    events.forEach(ev => {
+      if (!ev.date) return;
+      const d = new Date(ev.date + 'T00:00:00');
+      if (isNaN(d)) return;
+      const dn = d.getDate();
+      const m = (lateByIdDay[ev.id] = lateByIdDay[ev.id] || {});
+      const cur = m[dn] || { lateMin:0, earlyMin:0 };
+      cur.lateMin  += ev.lateMin  || 0;
+      cur.earlyMin += ev.earlyMin || 0;
+      m[dn] = cur;
+    });
+  }
+
+  // ── Build per-day statuses ──
+  try {
+    attachDayStatuses(employees, shiftMap, recordMap, periodStart, lateByIdDay);
+  } catch(e) {
+    warnings.push('Day-status computation had an issue: ' + e.message + '. Some daily data may be missing.');
+  }
+
+  // ── Fallback counts when daily record is absent ──
+  employees.forEach(e => {
+    if (!e.hasDayData) {
+      e.statusCounts = e.statusCounts || {};
+      STATUS_ORDER.forEach(s => e.statusCounts[s] = e.statusCounts[s] || 0);
+      e.statusCounts.PRESENT  = e.workdayActual || 0;
+      e.statusCounts.ABSENT   = e.absenceDays   || 0;
+      e.statusCounts.LEAVE    = e.leaveDays     || 0;
+      e.statusCounts.SERVICE  = e.tripDays      || 0;
+    }
+  });
+
+  loadTxt.textContent = 'Building dashboard…';
+  analysisData = { employees, events, period, periodStart, hasDaily: Object.keys(recordMap).length > 0 };
+
+  await new Promise(r => setTimeout(r, 200));
+  try {
+    buildDashboard(analysisData);
+  } catch(e) {
+    warnings.push('Dashboard rendering issue: ' + e.message);
+    console.error(e);
+  }
+
+  overlay.style.display = 'none';
+  document.getElementById('uploadZone').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  document.getElementById('exportBtn').style.display = '';
+  document.getElementById('resetBtn').style.display = '';
+  if (period) { const pb = document.getElementById('periodBadge'); pb.textContent = period; pb.style.display = ''; }
+
+  // ── Show warnings banner if any ──
+  if (warnings.length) showWarningBanner(warnings);
+}
+
+// ─── WARNING BANNER ───────────────────────────────────────────────
+function showWarningBanner(warnings) {
+  let existing = document.getElementById('warnBanner');
+  if (existing) existing.remove();
+  const div = document.createElement('div');
+  div.id = 'warnBanner';
+  div.style.cssText = `
+    background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.4);border-radius:10px;
+    padding:12px 16px;margin-bottom:18px;font-size:12px;color:#e0a030;line-height:1.7;
+  `;
+  div.innerHTML = `<div style="font-weight:700;margin-bottom:6px">⚠ Analysis completed with warnings (${warnings.length})</div>`
+    + warnings.map(w=>`<div style="margin-left:8px">• ${w}</div>`).join('')
+    + `<div style="margin-top:8px;font-size:11px;color:var(--text3)">The dashboard shows all data that could be extracted. Missing files = limited charts/details.</div>`;
+  const dashboard = document.getElementById('dashboard');
+  dashboard.insertBefore(div, dashboard.querySelector('.tabs').nextSibling);
+}
+
+// ─── ERROR DIALOG ─────────────────────────────────────────────────
+function showAnalysisError(msg, warnings) {
+  const lines = warnings.length
+    ? `<ul style="margin:10px 0 0 16px;padding:0;font-size:12px;color:var(--text2)">${warnings.map(w=>`<li style="margin-bottom:4px">${w}</li>`).join('')}</ul>`
+    : '';
+  const div = document.createElement('div');
+  div.style.cssText = `
+    position:fixed;inset:0;background:rgba(15,17,23,.88);z-index:9999;
+    display:flex;align-items:center;justify-content:center;padding:24px;
+  `;
+  div.innerHTML = `
+    <div style="background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:28px 32px;max-width:520px;width:100%">
+      <div style="font-size:32px;margin-bottom:12px">⚠️</div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px;color:var(--red)">Could not analyze files</div>
+      <div style="font-size:13px;color:var(--text2);margin-bottom:12px">${msg}</div>
+      ${lines}
+      <div style="margin-top:16px;font-size:12px;color:var(--text3)">
+        Make sure at least one of these files is uploaded:<br>
+        <b>📊 Attendance Report</b> · <b>📋 Employee Attendance Record</b> · <b>⚠️ Abnormal Report</b>
+      </div>
+      <button onclick="this.closest('div[style*=fixed]').remove()"
+        style="margin-top:20px;padding:10px 28px;border-radius:8px;background:var(--accent);color:#fff;border:none;font-size:13px;font-weight:600;cursor:pointer">
+        ← Try Again
+      </button>
+    </div>`;
+  document.body.appendChild(div);
+}
+
+// ─── BUILD DASHBOARD ─────────────────────────────────────────────
+function buildDashboard(data) {
+  const { employees, events } = data;
+  destroyCharts();
+
+  const totalEmp = employees.length;
+  const fullAbsent = employees.filter(e => e.workdayActual === 0 || (e.workdayActual == null && e.absenceDays >= (e.workdayNormal || 22)));
+  const fullyPresent = employees.filter(e => (e.workdayActual || 0) >= 15);
+  const partial = employees.filter(e => (e.workdayActual || 0) > 0 && (e.workdayActual || 0) < 15);
+  const totalLateMin = employees.reduce((s, e) => s + e.lateMin, 0);
+  const totalEarlyMin = employees.reduce((s, e) => s + e.earlyMin, 0);
+  const totalAbsenceDays = employees.reduce((s, e) => s + e.absenceDays, 0);
+  const avgRate = employees.length ? (employees.reduce((s,e)=>{
+    const n = e.workdayNormal || 22;
+    return s + Math.min((e.workdayActual||0)/n,1);
+  },0)/employees.length*100) : 0;
+
+  // depts
+  const depts = [...new Set(employees.map(e=>e.dept))].sort();
+  const deptFilter = document.getElementById('empDeptFilter');
+  deptFilter.innerHTML = '<option value="">All departments</option>' + depts.map(d=>`<option value="${d}">${d}</option>`).join('');
+
+  // ─ Overview ─
+  document.getElementById('overviewMetrics').innerHTML = `
+    <div class="metric-card accent"><div class="m-label">Total employees</div><div class="m-value accent">${totalEmp}</div><div class="m-sub">${depts.join(' · ')}</div></div>
+    <div class="metric-card green"><div class="m-label">Fully present (≥15 days)</div><div class="m-value green">${fullyPresent.length}</div><div class="m-sub">${(fullyPresent.length/totalEmp*100).toFixed(0)}% of workforce</div></div>
+    <div class="metric-card red"><div class="m-label">Fully absent</div><div class="m-value red">${fullAbsent.length}</div><div class="m-sub">Zero days worked</div></div>
+    <div class="metric-card amber"><div class="m-label">Total absence days</div><div class="m-value amber">${totalAbsenceDays}</div><div class="m-sub">Across all employees</div></div>
+    <div class="metric-card"><div class="m-label">Avg attendance rate</div><div class="m-value">${avgRate.toFixed(1)}%</div><div class="m-sub">Scheduled vs actual</div></div>
+    <div class="metric-card"><div class="m-label">Total late minutes</div><div class="m-value">${totalLateMin.toLocaleString()}</div><div class="m-sub">${(totalLateMin/60).toFixed(1)} hours lost</div></div>
+  `;
+
+  // ─ Best employee (most good record) ─
+  const scored = employees
+    .filter(e => (e.workdayActual||0) > 0)
+    .map(e => {
+      const c = e.statusCounts || {};
+      const n = e.workdayNormal || 22;
+      const rate = Math.min((e.workdayActual||0)/n, 1);
+      const score = rate*100 - (e.lateTimes||0)*4 - (e.earlyTimes||0)*1
+                    - (e.absenceDays||0)*4 - (c['NO OUT']||0)*3 - (c['HALF DAY']||0)*1.5;
+      return { e, score, rate };
+    })
+    .sort((a,b)=> b.score - a.score
+      || ((b.e.statusCounts?.PRESENT||b.e.workdayActual||0) - (a.e.statusCounts?.PRESENT||a.e.workdayActual||0))
+      || (a.e.lateTimes||0) - (b.e.lateTimes||0));
+
+  const bestEl = document.getElementById('bestEmployee');
+  if (bestEl){
+    if (!scored.length){ bestEl.innerHTML = ''; }
+    else {
+      const top = scored[0], c = top.e.statusCounts || {};
+      const present = c.PRESENT || top.e.workdayActual || 0;
+      const clean = (top.e.lateTimes||0)===0 && (top.e.absenceDays||0)===0 && (c['NO OUT']||0)===0;
+      const medals = ['🥈','🥉'];
+      const runners = scored.slice(1,3).map((r,i)=>{
+        const rc = r.e.statusCounts || {}, rp = rc.PRESENT || r.e.workdayActual || 0;
+        return `<div class="runner">${medals[i]} <b>${r.e.name}</b> — ${rp} present · ${r.e.lateTimes||0} late · ${r.e.absenceDays||0} absent</div>`;
+      }).join('');
+      bestEl.innerHTML = `
+        <div class="best-card">
+          <div class="best-trophy">🏆</div>
+          <div class="best-main">
+            <div class="best-label">Best attendance this period</div>
+            <div class="best-name">${top.e.name}<span class="best-dept">${top.e.dept||''}</span></div>
+            <div class="best-stats">
+              <span><b>${present}</b> present days</span>
+              <span><b>${(top.rate*100).toFixed(0)}%</b> attendance</span>
+              <span><b>${top.e.lateTimes||0}</b> late</span>
+              <span><b>${top.e.earlyTimes||0}</b> early-out</span>
+              <span><b>${top.e.absenceDays||0}</b> absences</span>
+            </div>
+            ${clean ? '<span class="best-clean">✓ Perfect record — no late, no absences</span>' : ''}
+          </div>
+          ${runners ? `<div class="best-runners">${runners}</div>` : ''}
+        </div>`;
+    }
+  }
+
+  document.getElementById('overviewInsight').innerHTML = `
+    <strong>Key finding:</strong> ${fullAbsent.length} of ${totalEmp} employees (${(fullAbsent.length/totalEmp*100).toFixed(0)}%) recorded <strong>zero days worked</strong> this period.
+    Among those who did attend, the average attendance rate is <strong>${avgRate.toFixed(1)}%</strong>.
+    Combined tardiness across all staff totals <strong>${(totalLateMin/60).toFixed(1)} hours late</strong> and <strong>${(totalEarlyMin/60).toFixed(1)} hours of early departures</strong>.
+  `;
+
+  // Presence donut
+  charts.presenceDonut = new Chart(document.getElementById('presenceDonut'), {
+    type: 'doughnut',
+    data: {
+      labels: [`Present ≥15d (${fullyPresent.length})`, `Partial 1–14d (${partial.length})`, `Fully absent (${fullAbsent.length})`],
+      datasets: [{ data: [fullyPresent.length, partial.length, fullAbsent.length], backgroundColor: ['#22c87a','#f5a623','#f04d4d'], borderWidth: 0 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { color: '#8b90a8', font: { size: 11 }, padding: 12, boxWidth: 12 } } } }
+  });
+
+  // Attendance rate bar
+  const sortedByRate = [...employees].sort((a,b)=>(b.workdayActual||0)-(a.workdayActual||0));
+  const rateColors = sortedByRate.map(e => (e.workdayActual||0) >= 15 ? '#22c87a' : (e.workdayActual||0) > 0 ? '#f5a623' : '#f04d4d');
+  charts.attendanceRate = new Chart(document.getElementById('attendanceRate'), {
+    type: 'bar',
+    data: { labels: sortedByRate.map(e=>e.name), datasets: [{ data: sortedByRate.map(e=>Math.round((e.workdayActual||0)/(e.workdayNormal||22)*100)), backgroundColor: rateColors, borderRadius: 3 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
+      y: { min: 0, max: 100, ticks: { color: '#555a72', callback: v=>v+'%' }, grid: { color: 'rgba(255,255,255,.05)' } },
+      x: { display: false }
+    }}
+  });
+
+  // Daily line chart from events
+  if (events.length) {
+    const byDate = {};
+    events.forEach(ev => { if (ev.date) { byDate[ev.date] = (byDate[ev.date]||0) + 1; } });
+    const dates = Object.keys(byDate).sort();
+    charts.dailyLine = new Chart(document.getElementById('dailyLine'), {
+      type: 'line',
+      data: { labels: dates, datasets: [{ label: 'Abnormal events', data: dates.map(d=>byDate[d]), borderColor: '#4f7ef8', backgroundColor: 'rgba(79,126,248,.1)', fill: true, tension: .35, pointRadius: 3, pointBackgroundColor: '#4f7ef8' }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
+        y: { beginAtZero: true, ticks: { color: '#555a72' }, grid: { color: 'rgba(255,255,255,.05)' } },
+        x: { ticks: { color: '#555a72', maxRotation: 45, font: { size: 10 } }, grid: { display: false } }
+      }}
+    });
+  } else {
+    document.getElementById('dailyLine').parentElement.parentElement.style.display = 'none';
+  }
+
+  // ─ Tardiness ─
+  const lateSorted = [...employees].filter(e=>e.lateMin>0).sort((a,b)=>b.lateMin-a.lateMin);
+  const earlySorted = [...employees].filter(e=>e.earlyMin>0).sort((a,b)=>b.earlyMin-a.earlyMin);
+  document.getElementById('tardinessMetrics').innerHTML = `
+    <div class="metric-card red"><div class="m-label">Total late minutes</div><div class="m-value red">${totalLateMin.toLocaleString()}</div><div class="m-sub">${(totalLateMin/60).toFixed(1)} hrs</div></div>
+    <div class="metric-card amber"><div class="m-label">Total early-out minutes</div><div class="m-value amber">${totalEarlyMin.toLocaleString()}</div><div class="m-sub">${(totalEarlyMin/60).toFixed(1)} hrs</div></div>
+    <div class="metric-card"><div class="m-label">Worst late (min)</div><div class="m-value">${lateSorted[0]?.lateMin||0}</div><div class="m-sub">${lateSorted[0]?.name||'—'}</div></div>
+    <div class="metric-card"><div class="m-label">Employees with tardiness</div><div class="m-value">${lateSorted.length}</div><div class="m-sub">of ${totalEmp}</div></div>
+  `;
+
+  const lateWrap = document.getElementById('lateChartWrap');
+  lateWrap.style.height = Math.max(240, lateSorted.length * 30) + 'px';
+  charts.lateBar = new Chart(document.getElementById('lateBar'), {
+    type: 'bar',
+    data: { labels: lateSorted.map(e=>e.name), datasets: [{ label: 'Late min', data: lateSorted.map(e=>e.lateMin), backgroundColor: '#4f7ef8', borderRadius: 3 }] },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
+      x: { ticks: { color: '#555a72' }, grid: { color: 'rgba(255,255,255,.05)' } },
+      y: { ticks: { color: '#8b90a8', font: { size: 11 } }, grid: { display: false } }
+    }}
+  });
+
+  const earlyWrap = document.getElementById('earlyChartWrap');
+  earlyWrap.style.height = Math.max(240, earlySorted.length * 30) + 'px';
+  charts.earlyBar = new Chart(document.getElementById('earlyBar'), {
+    type: 'bar',
+    data: { labels: earlySorted.map(e=>e.name), datasets: [{ label: 'Early-out min', data: earlySorted.map(e=>e.earlyMin), backgroundColor: '#f5a623', borderRadius: 3 }] },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
+      x: { ticks: { color: '#555a72' }, grid: { color: 'rgba(255,255,255,.05)' } },
+      y: { ticks: { color: '#8b90a8', font: { size: 11 } }, grid: { display: false } }
+    }}
+  });
+
+  // ─ Absences ─
+  document.getElementById('absenceMetrics').innerHTML = `
+    <div class="metric-card red"><div class="m-label">Total absence days</div><div class="m-value red">${totalAbsenceDays}</div></div>
+    <div class="metric-card red"><div class="m-label">Fully absent employees</div><div class="m-value red">${fullAbsent.length}</div><div class="m-sub">0 days worked</div></div>
+    <div class="metric-card amber"><div class="m-label">High absence (>10 days)</div><div class="m-value amber">${employees.filter(e=>e.absenceDays>10).length}</div></div>
+    <div class="metric-card green"><div class="m-label">Perfect / near-perfect</div><div class="m-value green">${employees.filter(e=>e.absenceDays<=2).length}</div><div class="m-sub">0–2 absence days</div></div>
+  `;
+
+  // Absence histogram (buckets: 0, 1-5, 6-10, 11-15, 16-21, 22)
+  const buckets = [0,0,0,0,0,0];
+  employees.forEach(e => {
+    const d = e.absenceDays;
+    if (d === 0) buckets[0]++;
+    else if (d <= 5) buckets[1]++;
+    else if (d <= 10) buckets[2]++;
+    else if (d <= 15) buckets[3]++;
+    else if (d <= 21) buckets[4]++;
+    else buckets[5]++;
+  });
+  charts.absenceHist = new Chart(document.getElementById('absenceHist'), {
+    type: 'bar',
+    data: { labels: ['0 days','1–5','6–10','11–15','16–21','22 (full)'], datasets: [{ data: buckets, backgroundColor: ['#22c87a','#1dbda0','#f5a623','#e07030','#f04d4d','#a02020'], borderRadius: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
+      y: { beginAtZero: true, ticks: { color: '#555a72', stepSize: 1 }, grid: { color: 'rgba(255,255,255,.05)' } },
+      x: { ticks: { color: '#8b90a8', font: { size: 11 } }, grid: { display: false } }
+    }}
+  });
+
+  // Absent list
+  document.getElementById('absentList').innerHTML = fullAbsent.length === 0
+    ? '<div class="no-data">No fully absent employees</div>'
+    : fullAbsent.map(e=>`<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)">
+        <span class="badge badge-red">Absent</span>
+        <span style="color:var(--text);font-size:12px;font-weight:500">${e.name}</span>
+        <span style="margin-left:auto;font-size:11px;color:var(--text3)">${e.dept}</span>
+      </div>`).join('');
+
+  // Absence bar
+  const absSorted = [...employees].sort((a,b)=>b.absenceDays-a.absenceDays);
+  const absWrap = document.getElementById('absBarWrap');
+  absWrap.style.height = Math.max(240, absSorted.length * 28) + 'px';
+  const normal = absSorted[0]?.workdayNormal || 22;
+  charts.absBar = new Chart(document.getElementById('absBar'), {
+    type: 'bar',
+    data: { labels: absSorted.map(e=>e.name), datasets: [{ data: absSorted.map(e=>e.absenceDays), backgroundColor: absSorted.map(e=>e.absenceDays>=20?'#f04d4d':e.absenceDays>=10?'#f5a623':'#4f7ef8'), borderRadius: 3 }] },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
+      x: { max: normal, ticks: { color: '#555a72' }, grid: { color: 'rgba(255,255,255,.05)' } },
+      y: { ticks: { color: '#8b90a8', font: { size: 11 } }, grid: { display: false } }
+    }}
+  });
+
+  // ─ Daily Time Record (populate dept filter, derive shift, render) ─
+  const dtrDept = document.getElementById('dtrDeptFilter');
+  if (dtrDept){
+    const depts = [...new Set(employees.map(e=>e.dept).filter(Boolean))].sort();
+    dtrDept.innerHTML = '<option value="">All departments</option>' + depts.map(d=>`<option value="${d}">${d}</option>`).join('');
+  }
+  analysisData.shift = deriveShift(employees);
+  const dsi=document.getElementById('dtrShiftIn'), dso=document.getElementById('dtrShiftOut');
+  if (dsi && analysisData.shift) dsi.value = analysisData.shift.in;
+  if (dso && analysisData.shift) dso.value = analysisData.shift.out;
+  renderDTR();
+
+  renderEmployees();
+}
+
+// ─── ALL EMPLOYEES MODULE ─────────────────────────────────────────
+let empView = 'cards';
+
+function setEmpView(v, btn){
+  empView = v;
+  document.querySelectorAll('#empViewToggle button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('empCardView').style.display  = v==='cards' ? 'flex' : 'none';
+  document.getElementById('empTableView').style.display = v==='table' ? 'block' : 'none';
+  renderEmployees();
+}
+
+// ── DOWNLOAD / PRINT THE DAILY CARDS AS AN A4 PDF ──
+function downloadA4(){
+  if (!analysisData) return;
+  // make sure the card view is the one being printed
+  if (empView !== 'cards'){
+    const cardsBtn = document.querySelector('#empViewToggle button[data-view="cards"]');
+    setEmpView('cards', cardsBtn);
+  } else {
+    renderEmpCards();
+  }
+  // give the browser a tick to lay out, then open the print/save dialog
+  setTimeout(() => window.print(), 120);
+}
+
+function statusCss(s){
+  return ({'NO OUT':'noout','HALF DAY':'halfday','REST DAY':'restday','RESTDAY':'restday'})[s]
+         || String(s).toLowerCase().replace(/\s+/g,'');
+}
+
+function getFilteredEmployees(){
+  const search  = (document.getElementById('empSearch').value||'').toLowerCase();
+  const deptF   = document.getElementById('empDeptFilter').value;
+  const statusF = document.getElementById('empStatusFilter').value;
+  return analysisData.employees.filter(e => {
+    const c = e.statusCounts || {};
+    if (deptF && e.dept !== deptF) return false;
+    if (search && !String(e.name).toLowerCase().includes(search)) return false;
+    if (statusF === 'present' && (e.workdayActual||0) < 15) return false;
+    if (statusF === 'partial' && ((e.workdayActual||0) < 1 || (e.workdayActual||0) >= 15)) return false;
+    if (statusF === 'absent'  && (e.workdayActual||0) > 0) return false;
+    if (statusF === 'late'    && (e.lateTimes||0) === 0) return false;
+    if (statusF === 'noout'   && (c['NO OUT']||0) === 0) return false;
+    if (statusF === 'half'    && (c['HALF DAY']||0) === 0) return false;
+    if (statusF === 'leave'   && (c['LEAVE']||0) === 0) return false;
+    if (statusF === 'service' && (c['SERVICE']||0) === 0) return false;
+    return true;
+  });
+}
+
+// Legend + workforce-wide status summary chips
+function renderStatusLegendAndChips(){
+  document.getElementById('statusLegend').innerHTML =
+    '<span style="font-size:11px;color:var(--text3);font-weight:600;margin-right:4px">STATUS KEY</span>' +
+    STATUS_ORDER.map(s=>`<span class="legend-item"><span class="sw" style="background:${statusColor(s)}"></span>${statusLabel(s)}</span>`).join('');
+
+  const totals = {}; STATUS_ORDER.forEach(s=>totals[s]=0);
+  let totalLateT = 0, totalEarlyT = 0;
+  analysisData.employees.forEach(e=>{
+    const c = e.statusCounts||{};
+    STATUS_ORDER.forEach(s=> totals[s]+=(c[s]||0));
+    totalLateT += e.lateTimes||0; totalEarlyT += e.earlyTimes||0;
+  });
+  // only show status chips that have any data, but always show Present/Absent
+  const show = STATUS_ORDER.filter(s => totals[s]>0 || s==='PRESENT' || s==='ABSENT');
+  const chips = show.map(s=>`
+    <div class="status-chip" style="border-left-color:${statusColor(s)}">
+      <div class="sc-label"><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;border:1px solid #9aa0ad;background:${statusColor(s)}"></span>${statusLabel(s)}</div>
+      <div class="sc-value" style="color:${statusColor(s)}">${totals[s].toLocaleString()}</div>
+      <div class="sc-sub">total days</div>
+    </div>`).join('');
+  const extra = `
+    <div class="status-chip" style="border-left-color:#4f7ef8">
+      <div class="sc-label"><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;border:1px solid #9aa0ad;background:#4f7ef8"></span>Late arrivals</div>
+      <div class="sc-value" style="color:#4f7ef8">${totalLateT.toLocaleString()}</div>
+      <div class="sc-sub">times across staff</div>
+    </div>
+    <div class="status-chip" style="border-left-color:#f5a623">
+      <div class="sc-label"><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;border:1px solid #9aa0ad;background:#f5a623"></span>Early-outs</div>
+      <div class="sc-value" style="color:#f5a623">${totalEarlyT.toLocaleString()}</div>
+      <div class="sc-sub">times across staff</div>
+    </div>`;
+  document.getElementById('statusChips').innerHTML = chips + extra;
+}
+
+// Master render — legend/chips + the active view
+function renderEmployees(){
+  if (!analysisData) return;
+  renderStatusLegendAndChips();
+  if (empView === 'cards') renderEmpCards();
+  else renderEmpTable();
+}
+
+// ── DAILY RECORD CARDS (styled from the uploaded template) ──
+function renderEmpCards(){
+  const list = getFilteredEmployees();
+  const host = document.getElementById('empCardView');
+
+  // print header subtitle (period) + meta (scope of this export)
+  const deptF = document.getElementById('empDeptFilter').value;
+  const period = (analysisData && analysisData.period) ? analysisData.period : '';
+  const subEl = document.getElementById('printSub');
+  if (subEl) subEl.textContent = prettyPeriod(period);
+  const meta = document.getElementById('printMeta');
+  if (meta){
+    const scope = deptF ? deptF : 'All departments';
+    const gen = new Date().toLocaleString();
+    meta.textContent = `${scope}  •  ${list.length} employee${list.length===1?'':'s'}  •  Generated ${gen}`;
+  }
+
+  if (!list.length){ host.innerHTML = '<div class="no-data">No employees match filters</div>'; return; }
+
+  // density: if any employee has a long period, use tighter print sizing
+  const maxDays = list.reduce((m,e)=>Math.max(m, (e.days||[]).length), 0);
+  const denseCls = maxDays > 18 ? ' dense' : '';
+
+  host.innerHTML = list.map(e=>{
+    const days = (e.days||[]).slice().sort((a,b)=>a.day-b.day);
+    if (!days.length){
+      return `<div class="rec-empty-note">No daily punch data for <b>${e.name}</b>. Upload the “Employee Attendance Record” file to populate the day-by-day grid.</div>`;
+    }
+    const N = days.length;
+    const idSpan = Math.min(4, Math.max(1, N-1));
+    const nameSpan = N - idSpan;
+    const daysRow = days.map(d => `<td>${d.day}</td>`).join('');
+    const dataRow = days.map(d => dayTableCell(d)).join('');
+    return `<table class="daytbl${denseCls}">
+      <tr class="dt-hdr"><td colspan="${idSpan}">Employee ID: ${String(e.id).padStart(8,'0')}</td><td colspan="${nameSpan}">Employee Name: ${String(e.name).toUpperCase()}</td></tr>
+      <tr class="dt-days">${daysRow}</tr>
+      <tr class="dt-data">${dataRow}</tr>
+    </table>`;
+  }).join('');
+}
+
+// One day cell in the bordered table (times for worked days, colored tag otherwise)
+function fmtTime(t){ return (t && String(t).trim()) ? t : '--:--'; }
+
+function rcClass(status){
+  return ({'NO OUT':'rc-noout','HALF DAY':'rc-halfday','REST DAY':'rc-restday','RESTDAY':'rc-restday'})[status]
+         || 'rc-' + String(status).toLowerCase().replace(/\s+/g,'');
+}
+
+function dayTableCell(d){
+  const s = d.status;
+  if (s === 'PRESENT'){
+    return `<td class="dt-times">${fmtTime(d.in)}<br>${fmtTime(d.out)}</td>`;
+  }
+  if (s === 'HALF DAY'){
+    return `<td class="dt-times rc-halfday">${fmtTime(d.in)}<br>${fmtTime(d.out)}</td>`;
+  }
+  if (s === 'NO OUT'){
+    return `<td class="dt-times rc-noout">${fmtTime(d.in)}<br>${fmtTime(d.out)}</td>`;
+  }
+  return `<td class="${rcClass(s)}">${String(statusLabel(s)).toUpperCase()}</td>`;
+}
+
+// Friendly period for the printout subtitle, e.g. "June 1 – 22, 2026"
+function prettyPeriod(period){
+  if (!period) return '';
+  const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  let m = period.match(/(\d{2})-(\d{2})-(\d{4}).*?(\d{2})-(\d{2})-(\d{4})/); // MM-DD-YYYY
+  let s, e;
+  if (m){
+    s = {mo:+m[1], d:+m[2], y:+m[3]}; e = {mo:+m[4], d:+m[5], y:+m[6]};
+  } else {
+    m = period.match(/(\d{4})-(\d{2})-(\d{2}).*?(\d{4})-(\d{2})-(\d{2})/); // YYYY-MM-DD
+    if (!m) return period;
+    s = {mo:+m[2], d:+m[3], y:+m[1]}; e = {mo:+m[5], d:+m[6], y:+m[4]};
+  }
+  if (s.mo===e.mo && s.y===e.y) return `${MONTHS[s.mo-1]} ${s.d}–${e.d}, ${s.y}`;
+  if (s.y===e.y) return `${MONTHS[s.mo-1]} ${s.d} – ${MONTHS[e.mo-1]} ${e.d}, ${s.y}`;
+  return `${MONTHS[s.mo-1]} ${s.d}, ${s.y} – ${MONTHS[e.mo-1]} ${e.d}, ${e.y}`;
+}
+
+// ── ENHANCED TABLE VIEW ──
+function renderEmpTable() {
+  const list = getFilteredEmployees();
+  document.getElementById('empTableBody').innerHTML = list.map(e => {
+    const c = e.statusCounts||{};
+    const actual = e.workdayActual || 0;
+    const st = actual === 0 ? ['Fully absent','badge-red'] : actual >= 15 ? ['Present','badge-green'] : ['Partial','badge-amber'];
+    // composition strip
+    const total = STATUS_ORDER.reduce((s,k)=>s+(c[k]||0),0) || 1;
+    const strip = STATUS_ORDER.filter(k=>(c[k]||0)>0).map(k=>
+      `<span style="width:${(c[k]/total*100).toFixed(1)}%;background:${statusColor(k)}" title="${statusLabel(k)}: ${c[k]}"></span>`).join('');
+    const presentPct = Math.round(((c.PRESENT||0)/total)*100);
+    return `<tr>
+      <td class="name">${e.name}</td><td>${e.dept}</td>
+      <td style="color:${STATUS.PRESENT.color};font-weight:600">${c.PRESENT||0}</td>
+      <td style="color:${STATUS.ABSENT.color};font-weight:600">${c.ABSENT||0}</td>
+      <td>${e.lateTimes||0}</td>
+      <td>${e.earlyTimes||0}</td>
+      <td>${c['NO OUT']||0}</td>
+      <td>${c['HALF DAY']||0}</td>
+      <td>${c.LEAVE||0}</td>
+      <td>${c.SERVICE||0}</td>
+      <td><div class="strip-wrap"><div class="strip">${strip}</div><span class="strip-pct">${presentPct}%</span></div></td>
+      <td><span class="badge ${st[1]}">${st[0]}</span></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="12" class="no-data">No employees match filters</td></tr>';
+}
+
+// ─── DAILY TIME RECORD (DTR) ──────────────────────────────────────
+// Derive a sensible standard shift from the data: most common time-out,
+// with time-in 9 hours earlier (8h work + 1h lunch).
+function deriveShift(employees){
+  const outCounts = {};
+  employees.forEach(e => (e.days||[]).forEach(d => {
+    if (d.status==='PRESENT' && d.out){
+      const m = hhmmToMin(d.out); if (m!=null){ const r = Math.round(m/30)*30; outCounts[r]=(outCounts[r]||0)+1; }
+    }
+  }));
+  let bestOut = 17*60, best = -1;
+  for (const k in outCounts){ if (outCounts[k]>best){ best=outCounts[k]; bestOut=+k; } }
+  const inMin = Math.max(0, bestOut - 540);
+  const fmt = m => String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  return { in: fmt(inMin), out: fmt(bestOut) };
+}
+
+function to12h(hhmm){
+  const m = hhmmToMin(hhmm); if (m==null) return '';
+  let h = Math.floor(m/60), mm = m%60, ap = h>=12?'pm':'am';
+  h = h%12; if (h===0) h=12;
+  return `${h}:${String(mm).padStart(2,'0')} ${ap}`;
+}
+
+function lateDeduction(lateMin, rule){
+  if (!lateMin || lateMin<=0) return 0;
+  if (rule==='exact') return Math.round(lateMin);
+  if (rule==='half')  return Math.ceil(lateMin/30)*30;
+  return Math.ceil(lateMin/60)*60; // 'hour' (default)
+}
+
+// work hours inside the shift, subtracting any overlap with a 12:00–13:00 lunch
+function workHours(inHHMM, outHHMM, shiftIn, shiftOut){
+  const i = hhmmToMin(inHHMM), o = hhmmToMin(outHHMM);
+  const si = hhmmToMin(shiftIn), so = hhmmToMin(shiftOut);
+  if (i==null || o==null || si==null || so==null) return null;
+  const effIn = Math.max(i, si), effOut = Math.min(o, so);
+  if (effOut <= effIn) return 0;
+  const lunchStart=12*60, lunchEnd=13*60;
+  const lunchOverlap = Math.max(0, Math.min(effOut,lunchEnd) - Math.max(effIn,lunchStart));
+  return Math.max(0, (effOut - effIn - lunchOverlap)) / 60;
+}
+
+function overtimeHours(outHHMM, shiftOut){
+  const o = hhmmToMin(outHHMM), so = hhmmToMin(shiftOut);
+  if (o==null || so==null) return 0;
+  return o > so ? (o - so)/60 : 0;
+}
+
+const DTR_STATUS_ROW = { // status -> [css class, label] for full-width colored rows
+  ABSENT:['dtr-absent','ABSENT'], HOLIDAY:['dtr-holiday','HOLIDAY'], LEAVE:['dtr-leave','LEAVE'],
+  RESTDAY:['dtr-restday','REST DAY'], 'REST DAY':['dtr-restday','REST DAY'],
+  SERVICE:['dtr-service','SERVICE'], SUSPENDED:['dtr-suspended','SUSPENDED']
+};
+
+function getDtrFiltered(){
+  const search = (document.getElementById('dtrSearch').value||'').toLowerCase();
+  const deptF = document.getElementById('dtrDeptFilter').value;
+  return analysisData.employees.filter(e=>{
+    if (deptF && e.dept!==deptF) return false;
+    if (search && !String(e.name).toLowerCase().includes(search)) return false;
+    return true;
+  });
+}
+
+function renderDTR(){
+  if (!analysisData) return;
+  const host = document.getElementById('dtrView');
+
+  // STATUS KEY legend (Present, Absent, Half Day, No Out, Leave, Service, Rest Day, Holiday)
+  const legendOrder = ['PRESENT','ABSENT','HALF DAY','NO OUT','LEAVE','SERVICE','RESTDAY','HOLIDAY'];
+  const legEl = document.getElementById('dtrLegend');
+  if (legEl){
+    legEl.innerHTML = '<span style="font-size:11px;color:var(--text3);font-weight:600;margin-right:4px">STATUS KEY</span>' +
+      legendOrder.map(s=>`<span class="legend-item"><span class="sw" style="background:${statusColor(s)}"></span>${statusLabel(s)}</span>`).join('');
+  }
+
+  const ps = analysisData.periodStart;
+  const shiftIn  = (document.getElementById('dtrShiftIn').value)  || (analysisData.shift?analysisData.shift.in:'08:00');
+  const shiftOut = (document.getElementById('dtrShiftOut').value) || (analysisData.shift?analysisData.shift.out:'17:00');
+  const rule = document.getElementById('dtrLateRule').value;
+  const sIn12 = to12h(shiftIn), sOut12 = to12h(shiftOut);
+
+  // header subtitle + meta
+  const period = analysisData.period || '';
+  const subEl = document.getElementById('dtrSub'); if (subEl) subEl.textContent = prettyPeriod(period);
+  const list = getDtrFiltered();
+  const metaEl = document.getElementById('dtrMeta');
+  if (metaEl){
+    const deptF = document.getElementById('dtrDeptFilter').value;
+    metaEl.textContent = `${deptF||'All departments'}  •  ${list.length} employee${list.length===1?'':'s'}  •  Shift ${sIn12}–${sOut12}  •  Generated ${new Date().toLocaleString()}`;
+  }
+
+  if (!list.length){ host.innerHTML = '<div class="no-data">No employees match filters</div>'; return; }
+
+  const monthLabel = prettyPeriod(period) || 'Period';
+
+  host.innerHTML = list.map(e=>{
+    const days = (e.days||[]).slice().sort((a,b)=>a.day-b.day);
+    if (!days.length){
+      return `<div class="rec-empty-note">No daily record for <b>${e.name}</b>.</div>`;
+    }
+    let totOT=0, totWork=0, totLate=0, totDed=0;
+    let first = true;
+    const rows = days.map(d=>{
+      const dateStr = ps ? (()=>{
+        const _d = new Date(ps.year, ps.month-1, d.day);
+        const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+        const DAYS   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+        return `${MONTHS[_d.getMonth()]} ${_d.getDate()}, ${_d.getFullYear()} – ${DAYS[_d.getDay()]}`;
+      })() : ('Day '+d.day);
+      const nameCell = first
+        ? `<td class="dtr-name left">${String(e.name).toUpperCase()}</td>`
+        : `<td></td>`;
+      first = false;
+
+      // full-width colored status rows
+      if (DTR_STATUS_ROW[d.status]){
+        const [cls,label] = DTR_STATUS_ROW[d.status];
+        return `<tr>${nameCell}<td class="left">${dateStr}</td><td colspan="8" class="dtr-status ${cls}">${label}</td></tr>`;
+      }
+
+      // working rows: PRESENT, HALF DAY, NO OUT
+      const tIn = to12h(d.in), tOut = to12h(d.out);
+      const lateMin = Math.round(d.lateMin||0);
+      const ded = lateDeduction(lateMin, rule);
+      let wh = workHours(d.in, d.out, shiftIn, shiftOut);
+      let ot = overtimeHours(d.out, shiftOut);
+      if (d.status==='NO OUT'){ wh = null; ot = 0; }      // no time-out → can't compute
+      totLate += lateMin; totDed += ded;
+      if (wh!=null) totWork += wh;
+      totOT += ot;
+      let cellCls = '';
+      if (d.status==='NO OUT') cellCls = ' class="dtr-noout"';
+      else if (d.status==='HALF DAY') cellCls = ' class="dtr-halfday-cell"';
+      return `<tr>${nameCell}<td class="left">${dateStr}</td>`+
+        `<td>${sIn12}</td><td>${sOut12}</td>`+
+        `<td${cellCls}>${tIn||'—'}</td><td${cellCls}>${tOut||'—'}</td>`+
+        `<td>${ot?ot.toFixed(2):'0'}</td>`+
+        `<td>${wh==null?'—':wh.toFixed(2)}</td>`+
+        `<td>${lateMin||0}</td><td>${ded||0}</td></tr>`;
+    }).join('');
+
+    return `<table class="dtr-tbl">
+      <thead><tr>
+        <th class="left" style="width:160px">MONTH OF<br>${monthLabel}</th>
+        <th style="width:180px">DATE</th>
+        <th style="width:64px">SHIFT IN</th>
+        <th style="width:64px">SHIFT OUT</th>
+        <th style="width:64px">TIME IN</th>
+        <th style="width:64px">TIME OUT</th>
+        <th style="width:60px">OVER TIME</th>
+        <th style="width:72px">WORK Hours<br>w/in Shift</th>
+        <th style="width:64px">MINUTES<br>OF LATE</th>
+        <th style="width:64px">LATE<br>DEDUCTION</th>
+      </tr></thead>
+      <tbody>
+      ${rows}
+      <tr class="dtr-total">
+        <td colspan="6" class="left">TOTAL</td>
+        <td>${totOT.toFixed(2)}</td>
+        <td>${totWork.toFixed(2)}</td>
+        <td>${totLate}</td>
+        <td>${totDed}</td>
+      </tr>
+      </tbody>
+    </table>`;
+  }).join('');
+}
+
+function downloadDTR(){
+  if (!analysisData) return;
+  renderDTR();
+  document.body.classList.add('printing-dtr');
+  setTimeout(() => { window.print(); setTimeout(()=>document.body.classList.remove('printing-dtr'), 500); }, 120);
+}
+
+// ─── TABS ─────────────────────────────────────────────────────────
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ─── DESTROY CHARTS ───────────────────────────────────────────────
+function destroyCharts() {
+  Object.values(charts).forEach(c => { try { c.destroy(); } catch(e){} });
+  charts = {};
+}
+
+// ─── EXPORT CSV ──────────────────────────────────────────────────
+function exportCSV() {
+  if (!analysisData) return;
+  const headers = ['ID','Name','Department','Present','Absent','Half Day','No Out','Leave','Service','Rest Day','Holiday','Suspended','Late Times','Late Minutes','Early-out Times','Early-out Minutes','Days Scheduled'];
+  const rows = analysisData.employees.map(e => {
+    const c = e.statusCounts||{};
+    return [ e.id, e.name, e.dept, c.PRESENT||0, c.ABSENT||0, c['HALF DAY']||0, c['NO OUT']||0,
+      c.LEAVE||0, c.SERVICE||0, c.RESTDAY||0, c.HOLIDAY||0, c.SUSPENDED||0,
+      e.lateTimes||0, e.lateMin||0, e.earlyTimes||0, e.earlyMin||0, e.workdayNormal||22 ];
+  });
+  const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'attendance_analysis.csv'; a.click();
+}
+
+// ─── RESET ────────────────────────────────────────────────────────
+function resetSystem() {
+  uploadedFiles = { _unknown: [] }; analysisData = null; manualAssign = {};
+  destroyCharts();
+  const wb = document.getElementById('warnBanner'); if (wb) wb.remove();
+  document.getElementById('dashboard').style.display = 'none';
+  document.getElementById('uploadZone').style.display = 'flex';
+  document.getElementById('exportBtn').style.display = 'none';
+  document.getElementById('resetBtn').style.display = 'none';
+  document.getElementById('periodBadge').style.display = 'none';
+  document.getElementById('fileStatus').innerHTML = '';
+  document.getElementById('analyzeBtn').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+  switchTab('overview', document.querySelector('.tab-btn'));
+}
+</script>
+</body>
+</html>
